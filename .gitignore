@@ -1,0 +1,30 @@
+# Build output and local tooling
+**/bin/
+**/obj/
+artifacts/
+dist/
+validation/
+.vs/
+.idea/
+.buildhome/
+.nuget/
+*.user
+*.suo
+*.log
+*.zip
+*.exe
+*.pdb
+
+# Tasks and preferences are private, including backups and recovery files.
+**/EnCurso-datos/
+**/encurso.json*
+**/test-data-*/
+**/ui-data/
+test-results.txt
+ui-test.txt
+.env
+.env.*
+*.pfx
+*.p12
+*.pem
+*.key
