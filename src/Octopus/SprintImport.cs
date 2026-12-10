@@ -164,45 +164,38 @@ internal static class AzureCli
     {
         token.ThrowIfCancellationRequested();
         var info = StartInfo();
-        var temp = Directory.CreateTempSubdirectory("octopus-az-");
-        try
-        {
-            if (body != null)
-                await File.WriteAllTextAsync(Path.Combine(temp.FullName, "request.json"), JsonSerializer.Serialize(body), token);
-            info.WorkingDirectory = temp.FullName;
-            info.UseShellExecute = false;
-            info.CreateNoWindow = true;
-            info.RedirectStandardInput = info.RedirectStandardOutput = info.RedirectStandardError = true;
-            info.StandardOutputEncoding = Encoding.UTF8;
-            info.StandardErrorEncoding = Encoding.UTF8;
-            info.Environment["AZURE_CORE_NO_COLOR"] = "true";
-            // Request UTF-8 when an executable launcher starts Python.
-            info.Environment["PYTHONUTF8"] = "1";
-            foreach (var arg in new[] { "rest", "--method", body == null ? "get" : "post", "--url", url, "--resource", "499b84ac-1321-427f-aa17-267ca6975798", "--output", "json", "--only-show-errors" })
+        info.WorkingDirectory = Path.GetTempPath();
+        info.UseShellExecute = false;
+        info.CreateNoWindow = true;
+        info.RedirectStandardInput = info.RedirectStandardOutput = info.RedirectStandardError = true;
+        info.StandardOutputEncoding = Encoding.UTF8;
+        info.StandardErrorEncoding = Encoding.UTF8;
+        info.Environment["AZURE_CORE_NO_COLOR"] = "true";
+        // Request UTF-8 when an executable launcher starts Python.
+        info.Environment["PYTHONUTF8"] = "1";
+        foreach (var arg in new[] { "rest", "--method", body == null ? "get" : "post", "--url", url, "--resource", "499b84ac-1321-427f-aa17-267ca6975798", "--output", "json", "--only-show-errors" })
+            info.ArgumentList.Add(arg);
+        if (body != null)
+            foreach (var arg in new[] { "--headers", "Content-Type=application/json", "--body", JsonSerializer.Serialize(body) })
                 info.ArgumentList.Add(arg);
-            if (body != null)
-                foreach (var arg in new[] { "--headers", "Content-Type=application/json", "--body", "@request.json" })
-                    info.ArgumentList.Add(arg);
-            using var process = Process.Start(info) ?? throw new IOException("No se pudo iniciar Azure CLI.");
-            process.StandardInput.Close();
-            var stdout = process.StandardOutput.ReadToEndAsync();
-            var stderr = process.StandardError.ReadToEndAsync();
-            try { await process.WaitForExitAsync(token); }
-            catch (OperationCanceledException) {
-                if (!process.HasExited) process.Kill(entireProcessTree: true);
-                await process.WaitForExitAsync();
-                throw;
-            }
-            var output = await stdout;
-            var error = await stderr;
-            if (process.ExitCode != 0)
-            {
-                var stage = body == null ? "Consultar sprints" : url.Contains("/wiql?") ? "Buscar tareas asignadas" : "Leer títulos de tareas";
-                throw new IOException(DescribeError(error, stage, process.ExitCode));
-            }
-            using var document = JsonDocument.Parse(output);
-            return document.RootElement.Clone();
+        using var process = Process.Start(info) ?? throw new IOException("No se pudo iniciar Azure CLI.");
+        process.StandardInput.Close();
+        var stdout = process.StandardOutput.ReadToEndAsync(token);
+        var stderr = process.StandardError.ReadToEndAsync(token);
+        try { await process.WaitForExitAsync(token); }
+        catch (OperationCanceledException) {
+            if (!process.HasExited) process.Kill(entireProcessTree: true);
+            await process.WaitForExitAsync();
+            throw;
         }
-        finally { temp.Delete(recursive: true); }
+        var output = await stdout;
+        var error = await stderr;
+        if (process.ExitCode != 0)
+        {
+            var stage = body == null ? "Consultar sprints" : url.Contains("/wiql?") ? "Buscar tareas asignadas" : "Leer títulos de tareas";
+            throw new IOException(DescribeError(error, stage, process.ExitCode));
+        }
+        using var document = JsonDocument.Parse(output);
+        return document.RootElement.Clone();
     }
 }
