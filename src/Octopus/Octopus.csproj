@@ -5,7 +5,7 @@
     <Nullable>enable</Nullable><ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>Octopus</AssemblyName><Product>Octopus</Product><Title>Octopus</Title><RootNamespace>EnCurso</RootNamespace>
     <DefaultItemExcludes>$(DefaultItemExcludes);bin/**;obj/**;delivery/**;validation/**;_library_helpers*/**</DefaultItemExcludes>
-    <Version>1.2.0-local.1</Version><PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <Version>1.2.0-local.2</Version><PackageLicenseExpression>MIT</PackageLicenseExpression>
     <Description>Portable floating multitasking timer for Windows.</Description>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon><DebugType>embedded</DebugType>

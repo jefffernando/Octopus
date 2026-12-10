@@ -68,6 +68,22 @@ internal static class SelfTests
             }).GetAwaiter().GetResult();
             Assert(calls == 1 && items.Count == 0);
         });
+        Test("Selector de sprint conserva la jerarquía del proyecto y normaliza las barras", () =>
+        {
+            var root = JsonSerializer.SerializeToElement(new { name = "Mi proyecto", children = new[] {
+                new { name = "Equipo", children = new[] { new { name = "Sprint 1" } } }
+            } });
+            var paths = SprintImport.IterationPaths(root);
+            Assert(paths.SequenceEqual(new[] { @"Mi proyecto\Equipo", @"Mi proyecto\Equipo\Sprint 1" }));
+            foreach (var input in new[] { paths[1], "Equipo/Sprint 1", "/Mi proyecto/Equipo/Sprint 1/" })
+                Assert(new SprintSource("org", "Mi proyecto", input).Normalize().Iteration == paths[1]);
+        });
+        Test("Error de importación identifica operación y conserva código de Azure", () =>
+        {
+            var message = AzureCli.DescribeError("ERROR: TF51011: iteration path does not exist", "Buscar tareas asignadas", 1);
+            Assert(message.Contains("TF51011") && message.Contains("Buscar sprints") && message.Contains("Buscar tareas asignadas"));
+            Assert(AzureCli.DescribeError("401 Unauthorized", "Consultar sprints", 1).Contains("az login"));
+        });
         Test("Pausa persiste al reiniciar", () => { var s=new StateStore(Path.Combine(testRoot,"paused")); var state=new AppState(); var a=TaskEntry.Create("A",now,20); a.Pause(now.AddMinutes(1)); state.Tasks.Add(a); s.Save(state); Assert(!s.Load().Tasks[0].Running && s.Load().Tasks[0].ElapsedSeconds(now.AddDays(1))==60); });
         Test("Aviso emitido persiste y no se repite al reiniciar", () => { var s=new StateStore(Path.Combine(testRoot,"alert")); var state=new AppState(); var a=TaskEntry.Create("A",now,1); a.AlertDelivered=true; state.Tasks.Add(a); s.Save(state); Assert(!s.Load().Tasks[0].IsDue(now.AddHours(1))); });
         Test("Recuperación desde copia de seguridad sin perder el archivo dañado", () => { var s=new StateStore(Path.Combine(testRoot,"recovery")); var state=new AppState(); state.Tasks.Add(TaskEntry.Create("A",now,20)); s.Save(state); state.Tasks.Add(TaskEntry.Create("B",now,20)); s.Save(state); File.WriteAllText(s.FilePath,"{broken"); var result=s.Load(); Assert(result.Tasks.Count==1 && s.LoadWarning!=null && Directory.GetFiles(Path.GetDirectoryName(s.FilePath)!,"*.damaged-*").Length==1); s.Save(result); Assert(s.Load().Tasks.Count==1); });

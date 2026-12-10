@@ -67,6 +67,44 @@ public sealed class SettingsDialog : Window
         panel.Children.Add(DialogUi.Text("Organización (nombre o URL)")); panel.Children.Add(organization = DialogUi.Input(settings.Sprint.Organization));
         panel.Children.Add(DialogUi.Text("Proyecto")); panel.Children.Add(project = DialogUi.Input(settings.Sprint.Project));
         panel.Children.Add(DialogUi.Text(@"Ruta del sprint (Proyecto\Equipo\Sprint 12)")); panel.Children.Add(iteration = DialogUi.Input(settings.Sprint.Iteration));
+        var lookup = new Button { Content = "Buscar sprints", HorizontalAlignment = HorizontalAlignment.Left };
+        var lookupStatus = DialogUi.Text("", 12, true);
+        var choices = new ListBox { MaxHeight = 160, Visibility = Visibility.Collapsed };
+        panel.Children.Add(lookup);
+        panel.Children.Add(lookupStatus);
+        panel.Children.Add(choices);
+        var lookupLifetime = new System.Threading.CancellationTokenSource();
+        Closed += (_, _) => { lookupLifetime.Cancel(); lookupLifetime.Dispose(); };
+        organization.TextChanged += ClearChoices;
+        project.TextChanged += ClearChoices;
+        void ClearChoices(object sender, TextChangedEventArgs args)
+        {
+            choices.ItemsSource = null;
+            choices.Visibility = Visibility.Collapsed;
+            lookupStatus.Text = "";
+        }
+        choices.SelectionChanged += (_, _) => {
+            if (choices.SelectedItem is string selected) iteration.Text = selected;
+        };
+        lookup.Click += async (_, _) => {
+            var source = new SprintSource(organization.Text, project.Text);
+            using var timeout = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(lookupLifetime.Token);
+            timeout.CancelAfter(TimeSpan.FromMinutes(1));
+            lookup.IsEnabled = false;
+            choices.Visibility = Visibility.Collapsed;
+            lookupStatus.Text = "Buscando sprints del proyecto…";
+            try
+            {
+                var paths = await SprintImport.ListIterationsAsync(source, timeout.Token);
+                if (!IsVisible || organization.Text != source.Organization || project.Text != source.Project) return;
+                choices.ItemsSource = paths;
+                choices.Visibility = paths.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+                lookupStatus.Text = paths.Count == 0 ? "El proyecto no tiene iteraciones." : "Elegí el sprint y pulsá Guardar.";
+            }
+            catch (OperationCanceledException) { if (IsVisible) lookupStatus.Text = "Se agotó el tiempo de consulta."; }
+            catch (Exception ex) { if (IsVisible) lookupStatus.Text = ex.Message; }
+            finally { lookup.IsEnabled = true; }
+        };
         panel.Children.Add(DialogUi.Text("Se usa la sesión de az login. Las tareas importadas quedan en pausa.", 12, true));
         panel.Children.Add(DialogUi.Text("Tus datos se guardan automáticamente. Para llevarlos a otra PC, copiá esta carpeta junto con el ejecutable:",12,true));
         var path = new TextBox { Text = Path.GetDirectoryName(filePath), IsReadOnly = true, TextWrapping = TextWrapping.Wrap, FontSize = 11, Margin = new Thickness(0,0,0,12) }; panel.Children.Add(path);

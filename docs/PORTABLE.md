@@ -1,7 +1,7 @@
 # Octopus 1.2.0 · prueba local
 
 Para traer tus tareas de Azure DevOps, iniciá sesión con `az login`.
-En Configuración guardá organización, proyecto y ruta completa del sprint.
+En Configuración ingresá organización y proyecto, pulsá **Buscar sprints**, elegí una ruta y guardá.
 Pulsá **Importar sprint** en la vista completa o en el menú de la cabecera compacta.
 Las tareas nuevas quedan en pausa. Usá ▶ para comenzar a medir una.
 
