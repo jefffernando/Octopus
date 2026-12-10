@@ -76,6 +76,7 @@ public partial class MainWindow : Window
     {
         var now = DateTimeOffset.UtcNow;
         if (IsVisible) UpdateRows(now);
+        if (ready && now >= nextMergeCheck && !pollingMerges) CheckMerges();
         if (state.Settings.Notifications)
         {
             var due = state.Tasks.Where(t => t.IsDue(now)).ToList();
@@ -134,9 +135,15 @@ public partial class MainWindow : Window
         if(state.Settings.Compact) { CompactTaskScroll.ScrollToBottom(); CompactAddButton.Focus(); }
         else { TaskScroll.ScrollToBottom(); NewTask.Focus(); }
     }
-    private void ToggleTask(TaskEntry t) { if (t.Running) t.Pause(DateTimeOffset.UtcNow); else t.Resume(DateTimeOffset.UtcNow); Save(); UpdateRows(DateTimeOffset.UtcNow); }
+    private void ToggleTask(TaskEntry t)
+    {
+        if (t.Running) t.Pause(DateTimeOffset.UtcNow); else t.Resume(DateTimeOffset.UtcNow);
+        bool saved = Save();
+        UpdateRows(DateTimeOffset.UtcNow);
+        if (saved) RunTimerRules(t);
+    }
     private void CompleteTask(TaskEntry t) { t.Complete(DateTimeOffset.UtcNow); Save(); RebuildRows(); }
-    private void ReopenTask(TaskEntry t) { t.Reopen(DateTimeOffset.UtcNow); history = false; Save(); RebuildRows(); }
+    private void ReopenTask(TaskEntry t) { t.Reopen(DateTimeOffset.UtcNow); history = false; bool saved = Save(); RebuildRows(); if (saved) RunTimerRules(t); }
     private void SnoozeTask(TaskEntry t, int minutes) { t.Snooze(DateTimeOffset.UtcNow, minutes); Save(); UpdateRows(DateTimeOffset.UtcNow); }
     private void EditTask(TaskEntry t)
     {
@@ -193,6 +200,8 @@ public partial class MainWindow : Window
             state.Settings.DefaultAlertMinutes = dialog.AlertMinutes; state.Settings.ToggleShortcut = dialog.ToggleShortcut; state.Settings.AddShortcut = dialog.AddShortcut;
             state.Settings.HoverOpaque = dialog.HoverOpaque; state.Settings.Notifications = dialog.Notifications;
             state.Settings.Sprint = dialog.Sprint;
+            state.Settings.Workflows = dialog.Workflows;
+            ResetWorkflowSession();
             ClearNotice(); Save(); RefreshSettings();
         }
     }
@@ -202,9 +211,9 @@ public partial class MainWindow : Window
     private async void ImportSprint(object sender, RoutedEventArgs e)
     {
         if (sprintImport != null) return;
-        if (state.Settings.Sprint.Empty) OpenSettings(this, e);
+        if (string.IsNullOrWhiteSpace(state.Settings.Sprint.Iteration)) OpenSettings(this, e);
         var source = state.Settings.Sprint;
-        if (source.Empty) return;
+        if (string.IsNullOrWhiteSpace(source.Iteration)) return;
         using var cancel = new System.Threading.CancellationTokenSource(TimeSpan.FromMinutes(2));
         sprintImport = cancel;
         SprintButton.IsEnabled = false;
@@ -231,7 +240,7 @@ public partial class MainWindow : Window
     private void ExitApp()
     {
         if (!Save() && MessageBox.Show(this,"No se pudieron guardar los cambios. ¿Salir de todos modos?","Octopus",MessageBoxButton.YesNo,MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-        exiting = true; sprintImport?.Cancel(); clock.Stop(); saveDelay.Stop(); hotkeys?.Dispose(); tray?.Dispose(); Close(); System.Windows.Application.Current.Shutdown();
+        exiting = true; workflowSession.Cancel(); sprintImport?.Cancel(); clock.Stop(); saveDelay.Stop(); hotkeys?.Dispose(); tray?.Dispose(); Close(); System.Windows.Application.Current.Shutdown();
     }
     internal static string Csv(IEnumerable<TaskEntry> tasks, DateTimeOffset now)
     {

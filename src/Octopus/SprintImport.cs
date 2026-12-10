@@ -106,7 +106,7 @@ internal static class SprintImport
             var key = organization + "/" + item.Id;
             if (!existing.Add(key)) continue;
             tasks.Add(new TaskEntry {
-                AzureItemKey = key, Title = $"#{item.Id} {item.Title}", CreatedUtc = now,
+                AzureItemKey = key, AzureProject = source.Project, Title = $"#{item.Id} {item.Title}", CreatedUtc = now,
                 AlertMinutes = state.Settings.DefaultAlertMinutes, NextAlertSeconds = state.Settings.DefaultAlertMinutes * 60
             });
         }
@@ -160,7 +160,10 @@ internal static class AzureCli
         return $"{stage} (az {exitCode}{(code.Length == 0 ? "" : ", " + code)}). {hint} {detail}".TrimEnd();
     }
 
-    internal static async Task<JsonElement> SendAsync(string url, object? body, CancellationToken token)
+    internal static Task<JsonElement> SendAsync(string url, object? body, CancellationToken token) =>
+        RequestAsync(url, body == null ? "get" : "post", body, token);
+
+    internal static async Task<JsonElement> RequestAsync(string url, string method, object? body, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         var info = StartInfo();
@@ -173,10 +176,10 @@ internal static class AzureCli
         info.Environment["AZURE_CORE_NO_COLOR"] = "true";
         // Request UTF-8 when an executable launcher starts Python.
         info.Environment["PYTHONUTF8"] = "1";
-        foreach (var arg in new[] { "rest", "--method", body == null ? "get" : "post", "--url", url, "--resource", "499b84ac-1321-427f-aa17-267ca6975798", "--output", "json", "--only-show-errors" })
+        foreach (var arg in new[] { "rest", "--method", method, "--url", url, "--resource", "499b84ac-1321-427f-aa17-267ca6975798", "--output", "json", "--only-show-errors" })
             info.ArgumentList.Add(arg);
         if (body != null)
-            foreach (var arg in new[] { "--headers", "Content-Type=application/json", "--body", JsonSerializer.Serialize(body) })
+            foreach (var arg in new[] { "--headers", method == "patch" ? "Content-Type=application/json-patch+json" : "Content-Type=application/json", "--body", JsonSerializer.Serialize(body) })
                 info.ArgumentList.Add(arg);
         using var process = Process.Start(info) ?? throw new IOException("No se pudo iniciar Azure CLI.");
         process.StandardInput.Close();
@@ -193,6 +196,8 @@ internal static class AzureCli
         if (process.ExitCode != 0)
         {
             var stage = body == null ? "Consultar sprints" : url.Contains("/wiql?") ? "Buscar tareas asignadas" : "Leer títulos de tareas";
+            if (method == "patch") stage = "Actualizar work item";
+            else if (method == "get" && !url.Contains("/classificationnodes/")) stage = "Consultar workflow";
             throw new IOException(DescribeError(error, stage, process.ExitCode));
         }
         using var document = JsonDocument.Parse(output);

@@ -8,6 +8,36 @@ internal static class UiRegressionTests
         await CheckDialog(settings, "configuración", Path.Combine(output, "settings.png"), results);
         var edit = new TaskDialog(TaskEntry.Create("Revisar error de API", DateTimeOffset.UtcNow, 20)) { Owner = main };
         await CheckDialog(edit, "edición de tarea", Path.Combine(output, "edit-task.png"), results);
+        var source = new SprintSource("org", "Proyecto de prueba");
+        var editor = new WorkflowEditor(source, new WorkflowProfile()) { Owner = main };
+        try
+        {
+            editor.Show();
+            editor.UpdateLayout();
+            var json = Descendants(editor).OfType<TextBox>().Single(box => box.AcceptsReturn);
+            var validate = Descendants(editor).OfType<Button>().Single(button => Equals(button.Content, "Validar"));
+            json.Text = "{}";
+            validate.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (!Descendants(editor).OfType<TextBlock>().Any(t => t.Text.Contains("version", StringComparison.OrdinalIgnoreCase)))
+                throw new Exception("El editor no muestra el error de validación del flujo.");
+            json.Text = WorkflowDefinition.Example();
+            validate.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (!Descendants(editor).OfType<TextBlock>().Any(t => t.Text.Contains("3 reglas")))
+                throw new Exception("El editor no valida la plantilla.");
+            results.Add("PASS: el editor de flujos valida errores y la plantilla editable");
+        }
+        finally { editor.Close(); }
+        var actions = WorkflowDefinition.Parse(WorkflowDefinition.Example()).Rules.Where(r => r.On == "manual").ToList();
+        var manual = new ManualWorkflowDialog(source, actions, 17) { Owner = main };
+        try
+        {
+            manual.Show();
+            manual.UpdateLayout();
+            if (manual.Rule.Id != actions[0].Id || !Descendants(manual).OfType<ComboBox>().Any(box => box.IsVisible && box.IsEditable))
+                throw new Exception("La acción de QA no permite elegir el sprint de destino.");
+            results.Add("PASS: la acción manual de QA muestra el selector de sprint");
+        }
+        finally { manual.Close(); }
     }
     public static void CheckHeader(MainWindow main, string mode, List<string> results)
     {

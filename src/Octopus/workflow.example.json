@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "rules": [
+    {
+      "id": "iniciar-desarrollo",
+      "on": "timer.started",
+      "when": { "states": ["New"] },
+      "target": "task",
+      "setState": "Active"
+    },
+    {
+      "id": "resolver-tras-merge",
+      "on": "pr.merged",
+      "when": { "branch": "develop", "states": ["Active"], "stateUnchangedSinceMerge": true },
+      "target": "task",
+      "setState": "Resolved"
+    },
+    {
+      "id": "iniciar-qa",
+      "on": "manual",
+      "label": "QA recibió la release note",
+      "when": { "states": ["Resolved"] },
+      "target": "task",
+      "setIteration": "$selectedSprint",
+      "setState": "Active"
+    }
+  ]
+}

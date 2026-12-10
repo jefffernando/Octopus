@@ -90,6 +90,7 @@ internal static class SelfTests
         Test("Archivo dañado sin backup no se reemplaza por datos vacíos", () => { var s=new StateStore(Path.Combine(testRoot,"corrupt")); File.WriteAllText(s.FilePath,"broken"); bool threw=false; try {s.Load();} catch(InvalidDataException){threw=true;} Assert(threw && File.ReadAllText(s.FilePath)=="broken"); });
         Test("Versión desconocida rechazada", () => { bool threw=false; try {new AppState{Version=2}.Validate();}catch(InvalidDataException){threw=true;} Assert(threw); });
         Test("Intervalos superpuestos rechazados", () => { var state=new AppState(); var a=TaskEntry.Create("A",now,20); a.Pause(now.AddMinutes(5)); a.Segments.Add(new TimeSegment{StartUtc=now.AddMinutes(1)}); state.Tasks.Add(a); bool threw=false; try{state.Validate();}catch(InvalidDataException){threw=true;} Assert(threw); });
+        WorkflowTests.Run(Test, testRoot);
         lines.Add($"{lines.Count-failed} passed; {failed} failed"); Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(report))!); File.WriteAllLines(report,lines); return failed==0?0:1;
     }
 }

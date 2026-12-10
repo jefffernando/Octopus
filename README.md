@@ -57,7 +57,9 @@ Los tiempos de tareas superpuestas no equivalen a horas de trabajo consecutivas.
 
 La versión local permite traer tareas de Azure DevOps Services. Requiere Azure CLI para Windows con una sesión de `az login`. En **Configuración → Azure DevOps** ingresá la organización, el nombre del proyecto y la ruta de iteración completa (por ejemplo, `Mi proyecto\Equipo\Sprint 12`). Luego pulsá **Importar sprint**, o usá la misma opción en el menú contextual de la cabecera compacta.
 
-La importación usa `az rest` y consulta los work items de tipo `Task` asignados a la identidad de esa sesión, en esa iteración exacta. Incluye todos los estados. Las nuevas tareas se agregan en pausa y conservan el ID de Azure. Podés repetir la importación para traer tareas nuevas. Las ya importadas conservan su título local, estado e historial. La integración solo lee Azure DevOps.
+La importación usa `az rest` y consulta los work items de tipo `Task` asignados a la identidad de esa sesión, en esa iteración exacta. Incluye todos los estados. Las nuevas tareas se agregan en pausa y conservan el ID de Azure. Podés repetir la importación para traer tareas nuevas. Las ya importadas conservan su título local, estado e historial.
+
+En **Configuración → Flujos de trabajo** podés habilitar reglas para la organización y el proyecto elegidos. La plantilla activa una Task cuando iniciás su reloj, la resuelve cuando un PR vinculado se integra a `develop` y permite que QA elija la tarea y su sprint al recibir la release note. Podés cambiar los eventos, filtros, destinos y acciones. El flujo empieza desactivado. [Guía y referencia de reglas](docs/PORTABLE.md#flujo-de-azure-devops).
 
 Las tareas y preferencias se guardan en `EnCurso-datos/`, junto al ejecutable. Se mantiene ese nombre por compatibilidad con las primeras versiones de la aplicación. Si esa ubicación no permite escribir, se usa `%LOCALAPPDATA%\EnCurso` y se muestra un aviso. La ruta efectiva aparece en Configuración.
 

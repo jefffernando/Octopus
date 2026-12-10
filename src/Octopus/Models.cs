@@ -10,6 +10,7 @@ public sealed class TaskEntry
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public string? AzureItemKey { get; set; }
+    public string? AzureProject { get; set; }
     public string Title { get; set; } = "";
     public DateTimeOffset CreatedUtc { get; set; }
     public DateTimeOffset? CompletedUtc { get; set; }
@@ -41,6 +42,7 @@ public sealed class TaskEntry
 public sealed class Settings
 {
     public SprintSource Sprint { get; set; } = new();
+    public Dictionary<string, WorkflowProfile> Workflows { get; set; } = new();
     public double Opacity { get; set; } = .92;
     public bool Topmost { get; set; } = true;
     public bool HoverOpaque { get; set; } = true;
@@ -64,6 +66,8 @@ public sealed class AppState
     {
         if (Version != 1 || Settings == null || Tasks == null) throw new InvalidDataException("Formato de datos no compatible.");
         var s = Settings;
+        if (s.Workflows == null || s.Workflows.Values.Any(flow => flow?.Definition == null || flow.HandledMerges == null))
+            throw new InvalidDataException("La configuración de los flujos de trabajo es inválida.");
         s.Opacity = double.IsFinite(s.Opacity) ? Math.Clamp(s.Opacity, .30, 1) : .92;
         s.DefaultAlertMinutes = Math.Clamp(s.DefaultAlertMinutes, 1, 10080);
         s.Width = double.IsFinite(s.Width) ? Math.Clamp(s.Width, 740, 2400) : 960;

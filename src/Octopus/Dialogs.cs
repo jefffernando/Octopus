@@ -43,6 +43,7 @@ public sealed class SettingsDialog : Window
 {
     private readonly TextBox minutes, toggle, add, organization, project, iteration;
     public SprintSource Sprint { get; private set; } = new();
+    public Dictionary<string, WorkflowProfile> Workflows { get; }
     private readonly CheckBox hover, notifications;
     public int AlertMinutes => int.Parse(minutes.Text);
     public string ToggleShortcut => toggle.Text.Trim();
@@ -52,6 +53,7 @@ public sealed class SettingsDialog : Window
     public SettingsDialog(Settings settings, string filePath, Func<string,string,string?> applyHotkeys, Action testNotification)
     {
         DialogUi.Setup(this,"Configuración · Octopus",540);
+        Workflows = new(settings.Workflows);
         var panel = new StackPanel { Margin = new Thickness(24) }; Content = new ScrollViewer { Content = panel };
         panel.Children.Add(DialogUi.Text("A tu ritmo",22));
         panel.Children.Add(DialogUi.Text("Umbral para nuevas tareas (minutos)")); panel.Children.Add(minutes = DialogUi.Input(settings.DefaultAlertMinutes.ToString()));
@@ -111,11 +113,27 @@ public sealed class SettingsDialog : Window
         var error = DialogUi.Text(""); error.Foreground = Brushes.Orange; panel.Children.Add(error);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         buttons.Children.Add(new Button { Content = "Cancelar", IsCancel = true, Margin = new Thickness(0,0,8,0) });
+        var flows = new Button { Content = "Flujos de trabajo" };
+        buttons.Children.Add(flows);
+        flows.Click += (_, _) => {
+            try {
+                var source = new SprintSource(organization.Text, project.Text).NormalizeProject();
+                var key = WorkflowProfile.Key(source);
+                var editor = new WorkflowEditor(source, Workflows.GetValueOrDefault(key) ?? new WorkflowProfile()) { Owner = this };
+                if (editor.ShowDialog() == true) Workflows[key] = editor.Profile;
+            }
+            catch (ArgumentException ex) { error.Text = ex.Message; }
+        };
         var save = new Button { Content = "Guardar", IsDefault = true }; buttons.Children.Add(save); panel.Children.Add(buttons);
         save.Click += (_,_) => {
             if(!int.TryParse(minutes.Text,out int value) || value < 1 || value > 10080) { error.Text = "Ingresá un umbral entre 1 y 10080 minutos."; return; }
             var source = new SprintSource(organization.Text.Trim(), project.Text.Trim(), iteration.Text.Trim());
-            try { Sprint = source.Empty ? source : source.Normalize(); }
+            try
+            {
+                if (!source.Empty)
+                    source = source.Iteration.Length == 0 ? source.NormalizeProject() : source.Normalize();
+                Sprint = source;
+            }
             catch (ArgumentException ex) { error.Text = ex.Message; return; }
             string? problem = applyHotkeys(ToggleShortcut,AddShortcut); if(problem != null) { error.Text = problem; return; }
             DialogResult = true;
