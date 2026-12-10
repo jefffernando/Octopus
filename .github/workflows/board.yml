@@ -1,0 +1,26 @@
+name: Octopus Board
+on:
+  pull_request:
+    paths: ['src/Octopus.Board/**', 'tests/Octopus.Board/**', '.github/workflows/board.yml', 'global.json']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  board:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: dotnet publish src/Octopus.Board -c Release -o artifacts/board
+      - run: node tests/Octopus.Board/smoke.mjs artifacts/board/Octopus.Board.dll
+      - run: dotnet run --project tests/Octopus.Board/PushChecks

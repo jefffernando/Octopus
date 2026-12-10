@@ -1,0 +1,45 @@
+namespace Octopus.Board;
+
+internal static class Schema
+{
+    public const string Sql="""
+        CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,login TEXT UNIQUE COLLATE NOCASE, name TEXT NOT NULL,
+            password TEXT,siteAdmin INTEGER NOT NULL DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS invitations(hash TEXT PRIMARY KEY,uid TEXT NOT NULL REFERENCES users,expires INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,uid TEXT NOT NULL REFERENCES users,expires INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS teams(id TEXT PRIMARY KEY,name TEXT NOT NULL,amber INTEGER NOT NULL DEFAULT 24,
+            bindingApproved INTEGER NOT NULL DEFAULT 0,red INTEGER NOT NULL DEFAULT 72,capacity INTEGER NOT NULL DEFAULT 6,ordering TEXT NOT NULL DEFAULT 'priority',
+            org TEXT NOT NULL DEFAULT '',project TEXT NOT NULL DEFAULT '',azureTeam TEXT NOT NULL DEFAULT '',area TEXT NOT NULL DEFAULT '');
+        CREATE TABLE IF NOT EXISTS members(team TEXT NOT NULL REFERENCES teams,uid TEXT NOT NULL REFERENCES users,
+            role TEXT NOT NULL,azure TEXT NOT NULL DEFAULT '',PRIMARY KEY(team,uid));
+        CREATE UNIQUE INDEX IF NOT EXISTS member_mapping ON members(team,azure COLLATE NOCASE) WHERE azure<>'';
+        CREATE TABLE IF NOT EXISTS sprints(id TEXT PRIMARY KEY,team TEXT NOT NULL REFERENCES teams,name TEXT NOT NULL,path TEXT NOT NULL DEFAULT '');
+        CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY,team TEXT NOT NULL REFERENCES teams,sprint TEXT NOT NULL REFERENCES sprints,
+            title TEXT NOT NULL,owner TEXT REFERENCES users,priority INTEGER NOT NULL,estimate INTEGER NOT NULL,status TEXT NOT NULL,
+            created INTEGER NOT NULL,changed INTEGER NOT NULL,revision INTEGER NOT NULL DEFAULT 1,reason TEXT NOT NULL DEFAULT '');
+        CREATE TABLE IF NOT EXISTS focus(id TEXT PRIMARY KEY,task TEXT NOT NULL REFERENCES tasks,uid TEXT NOT NULL REFERENCES users,
+            start INTEGER NOT NULL,stop INTEGER);
+        CREATE UNIQUE INDEX IF NOT EXISTS one_focus ON focus(uid) WHERE stop IS NULL;
+        CREATE INDEX IF NOT EXISTS task_focus_history ON focus(task,start);
+        CREATE INDEX IF NOT EXISTS sprint_tasks ON tasks(team,sprint);
+        CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY,team TEXT NOT NULL,task TEXT,actor TEXT NOT NULL,kind TEXT NOT NULL,at INTEGER NOT NULL);
+        CREATE INDEX IF NOT EXISTS team_events ON events(team,at);
+        CREATE TABLE IF NOT EXISTS operations(team TEXT NOT NULL,actor TEXT NOT NULL,op TEXT NOT NULL,fingerprint TEXT NOT NULL,
+            result TEXT NOT NULL,PRIMARY KEY(team,actor,op));
+        CREATE TABLE IF NOT EXISTS inbox(id TEXT PRIMARY KEY,team TEXT NOT NULL,uid TEXT NOT NULL,task TEXT,message TEXT NOT NULL,
+            at INTEGER NOT NULL,seen INTEGER NOT NULL DEFAULT 0);
+        CREATE INDEX IF NOT EXISTS inbox_user ON inbox(uid,at);
+        CREATE TABLE IF NOT EXISTS pushes(endpoint TEXT PRIMARY KEY,uid TEXT NOT NULL,session TEXT NOT NULL REFERENCES sessions ON DELETE CASCADE);
+        CREATE TABLE IF NOT EXISTS deliveries(note TEXT NOT NULL REFERENCES inbox,endpoint TEXT NOT NULL REFERENCES pushes ON DELETE CASCADE,
+            state TEXT NOT NULL DEFAULT 'pending',displayed INTEGER NOT NULL DEFAULT 0,tries INTEGER NOT NULL DEFAULT 0,due INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(note,endpoint));
+        CREATE TABLE IF NOT EXISTS publications(task TEXT PRIMARY KEY REFERENCES tasks,tag TEXT NOT NULL UNIQUE,state TEXT NOT NULL,
+            org TEXT NOT NULL,project TEXT NOT NULL,azureTeam TEXT NOT NULL,area TEXT NOT NULL,path TEXT NOT NULL,
+            requestedTitle TEXT NOT NULL DEFAULT '',requestedAssignee TEXT NOT NULL DEFAULT '',workId INTEGER,detail TEXT NOT NULL DEFAULT '',lease TEXT,expires INTEGER NOT NULL DEFAULT 0,issued INTEGER NOT NULL DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS mirrors(task TEXT PRIMARY KEY REFERENCES tasks,snapshot TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS rules(id TEXT PRIMARY KEY,team TEXT NOT NULL,name TEXT NOT NULL,enabled INTEGER NOT NULL,trigger TEXT NOT NULL,
+            priority INTEGER NOT NULL,status TEXT NOT NULL,action TEXT NOT NULL,value TEXT NOT NULL,hour INTEGER NOT NULL,days TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS runs(rule TEXT NOT NULL,execution TEXT NOT NULL,team TEXT NOT NULL,at INTEGER NOT NULL,detail TEXT NOT NULL,
+            PRIMARY KEY(rule,execution));
+        CREATE TABLE IF NOT EXISTS transitions(id TEXT PRIMARY KEY,task TEXT NOT NULL,state TEXT NOT NULL,status TEXT NOT NULL,detail TEXT NOT NULL DEFAULT '');
+        """;
+}

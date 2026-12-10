@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Octopus.Board</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.11" />
+    <Content Include="start.ps1;start.sh;install-azure.sh" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Dockerfile.published" Link="Dockerfile" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../docs/board.md" Link="GUIA.md" CopyToPublishDirectory="PreserveNewest" Condition="Exists('../../docs/board.md')" />
+  </ItemGroup>
+</Project>

@@ -4,6 +4,12 @@ Una ventana flotante para seguir varias tareas a la vez en Windows. Agregá una 
 
 **Portable · Windows x64 · C# / WPF / .NET 10 · MIT**
 
+## Octopus Board · Tablero de equipo
+
+La aplicación web compartida organiza responsables, sprints, agenda, foco y reglas. Funciona en Windows, macOS y Linux. Las asignaciones internas se guardan en el servidor y llegan a la bandeja personal. Cada tarea puede publicarse también en Azure DevOps mediante Azure CLI.
+
+[Instalar, configurar y usar Octopus Board](docs/board.md)
+
 ## Siempre a mano
 
 ![Octopus en modo compacto, con tres tareas de ejemplo](docs/images/compact.png)
