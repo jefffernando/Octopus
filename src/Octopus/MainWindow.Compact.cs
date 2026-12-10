@@ -95,6 +95,7 @@ public partial class MainWindow
         var menu=new ContextMenu();
         void Item(string label,Action action){var item=new MenuItem{Header=label};item.Click+=(_,_)=>action();menu.Items.Add(item);}
         Item("Agregar tarea",()=>ShowAndFocus(true));
+        Item("Importar sprint",()=>ImportSprint(this,new RoutedEventArgs()));
         Item("Vista completa",()=>SetCompactMode(false));
         Item("Historial",()=>{SetCompactMode(false);history=true;RebuildRows();});
         Item("Configuración",()=>OpenSettings(this,new RoutedEventArgs()));

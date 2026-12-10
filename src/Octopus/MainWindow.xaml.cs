@@ -192,14 +192,46 @@ public partial class MainWindow : Window
         {
             state.Settings.DefaultAlertMinutes = dialog.AlertMinutes; state.Settings.ToggleShortcut = dialog.ToggleShortcut; state.Settings.AddShortcut = dialog.AddShortcut;
             state.Settings.HoverOpaque = dialog.HoverOpaque; state.Settings.Notifications = dialog.Notifications;
+            state.Settings.Sprint = dialog.Sprint;
             ClearNotice(); Save(); RefreshSettings();
         }
     }
     private void OnClosing(object? sender, CancelEventArgs e) { if (!exiting) { e.Cancel = true; Hide(); Save(); } }
+    private System.Threading.CancellationTokenSource? sprintImport;
+
+    private async void ImportSprint(object sender, RoutedEventArgs e)
+    {
+        if (sprintImport != null) return;
+        if (state.Settings.Sprint.Empty) OpenSettings(this, e);
+        var source = state.Settings.Sprint;
+        if (source.Empty) return;
+        using var cancel = new System.Threading.CancellationTokenSource(TimeSpan.FromMinutes(2));
+        sprintImport = cancel;
+        SprintButton.IsEnabled = false;
+        SetNotice("Consultando tus tareas en Azure DevOps…");
+        try
+        {
+            var items = await SprintImport.FetchAsync(source, cancel.Token);
+            if (exiting || source != state.Settings.Sprint) return;
+            var added = SprintImport.NewTasks(state, source, items, DateTimeOffset.UtcNow);
+            if (added.Count > 0)
+            {
+                state.Tasks.AddRange(added);
+                if (!Save()) { state.Tasks.RemoveRange(state.Tasks.Count - added.Count, added.Count); return; }
+                history = false;
+                RebuildRows();
+            }
+            SetNotice(items.Count == 0 ? "Este sprint no tiene tareas asignadas a tu usuario." : $"Sprint: {added.Count} tareas nuevas en pausa · {items.Count - added.Count} ya cargadas.");
+        }
+        catch (OperationCanceledException) { if (!exiting) SetNotice("La consulta superó el tiempo de espera. Volvé a intentar."); }
+        catch (Exception ex) { if (!exiting) SetNotice(ex is IOException or ArgumentException ? ex.Message : "No se pudo leer la respuesta de Azure CLI. Revisá la configuración y volvé a intentar."); }
+        finally { sprintImport = null; SprintButton.IsEnabled = true; }
+    }
+
     private void ExitApp()
     {
         if (!Save() && MessageBox.Show(this,"No se pudieron guardar los cambios. ¿Salir de todos modos?","Octopus",MessageBoxButton.YesNo,MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-        exiting = true; clock.Stop(); saveDelay.Stop(); hotkeys?.Dispose(); tray?.Dispose(); Close(); System.Windows.Application.Current.Shutdown();
+        exiting = true; sprintImport?.Cancel(); clock.Stop(); saveDelay.Stop(); hotkeys?.Dispose(); tray?.Dispose(); Close(); System.Windows.Application.Current.Shutdown();
     }
     internal static string Csv(IEnumerable<TaskEntry> tasks, DateTimeOffset now)
     {

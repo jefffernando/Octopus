@@ -41,7 +41,8 @@ public sealed class TaskDialog : Window
 }
 public sealed class SettingsDialog : Window
 {
-    private readonly TextBox minutes, toggle, add;
+    private readonly TextBox minutes, toggle, add, organization, project, iteration;
+    public SprintSource Sprint { get; private set; } = new();
     private readonly CheckBox hover, notifications;
     public int AlertMinutes => int.Parse(minutes.Text);
     public string ToggleShortcut => toggle.Text.Trim();
@@ -62,6 +63,11 @@ public sealed class SettingsDialog : Window
         notifications = new CheckBox { Content = "Notificaciones de escritorio", IsChecked = settings.Notifications }; panel.Children.Add(notifications);
         var test = new Button { Content = "Probar notificación", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0,0,0,12) }; test.Click += (_,_) => testNotification(); panel.Children.Add(test);
         panel.Children.Add(DialogUi.Text("Windows puede silenciar avisos cuando No molestar está activado.",12,true));
+        panel.Children.Add(DialogUi.Text("Azure DevOps · importar sprint", 17));
+        panel.Children.Add(DialogUi.Text("Organización (nombre o URL)")); panel.Children.Add(organization = DialogUi.Input(settings.Sprint.Organization));
+        panel.Children.Add(DialogUi.Text("Proyecto")); panel.Children.Add(project = DialogUi.Input(settings.Sprint.Project));
+        panel.Children.Add(DialogUi.Text(@"Ruta del sprint (Proyecto\Equipo\Sprint 12)")); panel.Children.Add(iteration = DialogUi.Input(settings.Sprint.Iteration));
+        panel.Children.Add(DialogUi.Text("Se usa la sesión de az login. Las tareas importadas quedan en pausa.", 12, true));
         panel.Children.Add(DialogUi.Text("Tus datos se guardan automáticamente. Para llevarlos a otra PC, copiá esta carpeta junto con el ejecutable:",12,true));
         var path = new TextBox { Text = Path.GetDirectoryName(filePath), IsReadOnly = true, TextWrapping = TextWrapping.Wrap, FontSize = 11, Margin = new Thickness(0,0,0,12) }; panel.Children.Add(path);
         var error = DialogUi.Text(""); error.Foreground = Brushes.Orange; panel.Children.Add(error);
@@ -70,6 +76,9 @@ public sealed class SettingsDialog : Window
         var save = new Button { Content = "Guardar", IsDefault = true }; buttons.Children.Add(save); panel.Children.Add(buttons);
         save.Click += (_,_) => {
             if(!int.TryParse(minutes.Text,out int value) || value < 1 || value > 10080) { error.Text = "Ingresá un umbral entre 1 y 10080 minutos."; return; }
+            var source = new SprintSource(organization.Text.Trim(), project.Text.Trim(), iteration.Text.Trim());
+            try { Sprint = source.Empty ? source : source.Normalize(); }
+            catch (ArgumentException ex) { error.Text = ex.Message; return; }
             string? problem = applyHotkeys(ToggleShortcut,AddShortcut); if(problem != null) { error.Text = problem; return; }
             DialogResult = true;
         };

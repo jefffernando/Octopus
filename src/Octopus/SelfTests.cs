@@ -23,6 +23,51 @@ internal static class SelfTests
         Test("CSV protege fórmulas y escapa comillas", () => { var csv=MainWindow.Csv(new[]{TaskEntry.Create("=CMD(\"x\")",now,20)},now); Assert(csv.Contains("'=CMD(") && csv.Contains("\"\"x\"\"")); });
         string testRoot=Path.Combine(Path.GetDirectoryName(Path.GetFullPath(report))!,"test-data-"+Guid.NewGuid().ToString("N")); Directory.CreateDirectory(testRoot);
         Test("Persistencia de intervalos y continuación tras reinicio", () => { var s=new StateStore(Path.Combine(testRoot,"roundtrip")); var state=new AppState(); var a=TaskEntry.Create("Árbol y revisión",now,20); state.Tasks.Add(a); s.Save(state); var restored=s.Load().Tasks.Single(); Assert(restored.Title==a.Title && restored.ElapsedSeconds(now.AddHours(2))==7200); });
+        Test("Importación de sprint: @Me, lotes y títulos, sin iniciar relojes ni duplicar historial", () =>
+        {
+            var source = new SprintSource("https://dev.azure.com/Example/", "Proyecto A", @"Proyecto A\Equipo\Sprint d'été");
+            var requests = new List<string>();
+            var ids = Enumerable.Range(1000, 201).ToArray();
+            System.Threading.Tasks.Task<JsonElement> Reply(string url, object body, System.Threading.CancellationToken token)
+            {
+                Assert(url.StartsWith("https://dev.azure.com/example/Proyecto%20A/_apis/wit/"));
+                var json = JsonSerializer.SerializeToElement(body);
+                requests.Add(url);
+                if (url.Contains("/wiql?"))
+                {
+                    var query = json.GetProperty("query").GetString()!;
+                    Assert(query.Contains("[System.AssignedTo] = @Me") && query.Contains("[System.TeamProject] = @project") &&
+                        query.Contains("[System.WorkItemType] = 'Task'") && query.Contains($"[System.IterationPath] = \"{source.Iteration}\""));
+                    return System.Threading.Tasks.Task.FromResult(JsonSerializer.SerializeToElement(new { workItems = ids.Select(id => new { id }) }));
+                }
+                var batch = json.GetProperty("ids").EnumerateArray().Select(e => e.GetInt32()).ToList();
+                Assert(batch.Count == (requests.Count == 2 ? 200 : 1));
+                return System.Threading.Tasks.Task.FromResult(JsonSerializer.SerializeToElement(new {
+                    value = batch.AsEnumerable().Reverse().Select(id => new { id, fields = new Dictionary<string,string> { ["System.Title"] = "Revisión" } })
+                }));
+            }
+            var items = SprintImport.FetchAsync(source, default, Reply).GetAwaiter().GetResult();
+            Assert(items.Select(i => i.Id).SequenceEqual(ids) && requests.Count == 3);
+            var local = new StateStore(Path.Combine(testRoot, "sprint"));
+            var data = new AppState();
+            data.Settings.Sprint = source.Normalize();
+            data.Tasks.AddRange(SprintImport.NewTasks(data, source, items, now));
+            Assert(data.Tasks.Count == 201 && data.Tasks.All(t => !t.Running && t.ElapsedSeconds(now) == 0));
+            data.Tasks[0].Resume(now); data.Tasks[1].Complete(now);
+            local.Save(data);
+            var restored = local.Load();
+            Assert(restored.Settings.Sprint == source.Normalize() && SprintImport.NewTasks(restored, source, items, now).Count == 0);
+            Assert(restored.Tasks[0].Running && restored.Tasks[1].CompletedUtc.HasValue && restored.Tasks[0].Title == "#1000 Revisión");
+        });
+        Test("Sprint vacío no consulta detalles", () =>
+        {
+            int calls = 0;
+            var items = SprintImport.FetchAsync(new SprintSource("org", "Demo", @"Demo\Sprint 1"), default, (_, _, _) => {
+                calls++;
+                return System.Threading.Tasks.Task.FromResult(JsonSerializer.SerializeToElement(new { workItems = Array.Empty<object>() }));
+            }).GetAwaiter().GetResult();
+            Assert(calls == 1 && items.Count == 0);
+        });
         Test("Pausa persiste al reiniciar", () => { var s=new StateStore(Path.Combine(testRoot,"paused")); var state=new AppState(); var a=TaskEntry.Create("A",now,20); a.Pause(now.AddMinutes(1)); state.Tasks.Add(a); s.Save(state); Assert(!s.Load().Tasks[0].Running && s.Load().Tasks[0].ElapsedSeconds(now.AddDays(1))==60); });
         Test("Aviso emitido persiste y no se repite al reiniciar", () => { var s=new StateStore(Path.Combine(testRoot,"alert")); var state=new AppState(); var a=TaskEntry.Create("A",now,1); a.AlertDelivered=true; state.Tasks.Add(a); s.Save(state); Assert(!s.Load().Tasks[0].IsDue(now.AddHours(1))); });
         Test("Recuperación desde copia de seguridad sin perder el archivo dañado", () => { var s=new StateStore(Path.Combine(testRoot,"recovery")); var state=new AppState(); state.Tasks.Add(TaskEntry.Create("A",now,20)); s.Save(state); state.Tasks.Add(TaskEntry.Create("B",now,20)); s.Save(state); File.WriteAllText(s.FilePath,"{broken"); var result=s.Load(); Assert(result.Tasks.Count==1 && s.LoadWarning!=null && Directory.GetFiles(Path.GetDirectoryName(s.FilePath)!,"*.damaged-*").Length==1); s.Save(result); Assert(s.Load().Tasks.Count==1); });

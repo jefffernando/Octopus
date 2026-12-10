@@ -9,6 +9,7 @@ public sealed class TimeSegment
 public sealed class TaskEntry
 {
     public Guid Id { get; set; } = Guid.NewGuid();
+    public string? AzureItemKey { get; set; }
     public string Title { get; set; } = "";
     public DateTimeOffset CreatedUtc { get; set; }
     public DateTimeOffset? CompletedUtc { get; set; }
@@ -39,6 +40,7 @@ public sealed class TaskEntry
 
 public sealed class Settings
 {
+    public SprintSource Sprint { get; set; } = new();
     public double Opacity { get; set; } = .92;
     public bool Topmost { get; set; } = true;
     public bool HoverOpaque { get; set; } = true;
